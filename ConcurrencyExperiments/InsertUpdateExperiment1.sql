@@ -1,4 +1,4 @@
-use ConcurrencyExperiment;
+use Experiment;
 go
 
 drop table if exists [dbo].[Transaction];
@@ -24,6 +24,8 @@ create or alter proc [dbo].[p_PerformTransactions] as
 	SELECT CHECKSUM(newid()) % 10000
 	FROM GENERATE_SERIES(1, 100);
 
+	begin tran;
+
 	update [dbo].[Transaction]
 	set Occurred += 1
 	from [dbo].[Transaction] targt
@@ -37,39 +39,31 @@ create or alter proc [dbo].[p_PerformTransactions] as
 			from [dbo].[Transaction] targt
 			where targt.TransactionCode = src.TransactionCode
 		);
+
+	commit;
 go
 
 EXEC [Async].[p_Execute] 
 	@CommandText = 'EXEC [dbo].[p_PerformTransactions];'
 	, @Seconds = 5
-	, @SessionCount = 2;
+	, @SessionCount = 5;
 
 WAITFOR DELAY '00:00:01.000'; -- Wait a sec.
 
-select * from [Async].[v_Locks] order by TableName, IndexName, SessionID;
+select * 
+from [Async].[v_Locks] 
+where TableName = 'dbo.Transaction' 
+order by TableName, IndexName, SessionID;
 
 exec [Async].[p_WaitUntilDone];
 
-with e as (
-	select ErrorLine, 
-		case 
-			when ErrorNumber in (2627) then 'UI violation'
-			when ErrorMessage like '%deadlocked%' then 'Deadlock'
-			else 'Other'
-		end as ErrorType
-	from [Async].[ErrorLog]
-)
-select ErrorLine, ErrorType, COUNT(*) as ErrorCount
-from e
-group by ErrorLine, ErrorType;
+select ErrorNumber, ErrorType, ErrorLine, ErrorProcedure, count(*) as ErrorCount
+from [Async].[ErrorLog]
+group by ErrorNumber, ErrorType, ErrorLine, ErrorProcedure;
 
 select COUNT(*) as TotalInserts, SUM(Occurred - 1) as TotalUpdates -- select *
 from [dbo].[Transaction];
 
-/*
-	select * from [Async].[ErrorLog] order by SessionNumber;
-
-	select * from [Async].[v_Sessions] order by SessionNumber;
---*/
+select * from [Async].[v_Sessions] order by SessionNumber;
 
 
