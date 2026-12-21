@@ -54,6 +54,7 @@ create or alter proc [dbo].[p_Withdraw] as
 			and @Withdrawal > 0
 	) < 0
 	begin;
+		-- This throw causes the transaction to rollback.
 		throw 50000, 'Account overdrawn.', 1;
 	end;
 

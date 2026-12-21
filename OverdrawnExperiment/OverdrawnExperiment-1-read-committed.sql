@@ -17,8 +17,18 @@ go
 insert into [dbo].[Balance] (Amount) values (1000000000); 
 go 10 -- <== Do the insert this many times. That's the number of accounts.
 
+ALTER DATABASE Experiment SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+ALTER DATABASE Experiment SET READ_COMMITTED_SNAPSHOT OFF;
+ALTER DATABASE Experiment SET MULTI_USER;
+
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+go
+
 create or alter proc [dbo].[p_Withdraw] as
 	set nocount, xact_abort on;
+
+	if [Async].[f_IsolationLevel]() <> 'Read Committed' 
+		throw 50000, 'Wrong transaction isolation level.', 1;
 
 	-- Outside transaction. So locks not held 
 	-- for repeatable read or seializable.
@@ -52,7 +62,7 @@ create or alter proc [dbo].[p_Withdraw] as
 			and @Withdrawal > 0
 	) < 0
 	begin;
-		-- This throw will cause the transaction to rollback.
+		-- This throw causes the transaction to rollback.
 		throw 50000, 'Account overdrawn.', 1;
 	end;
 
