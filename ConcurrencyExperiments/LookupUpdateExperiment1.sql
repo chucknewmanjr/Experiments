@@ -53,21 +53,24 @@ create or alter proc [dbo].[p_PerformTransactions] as
 	FROM [dbo].[Inventory]
 	where SKU = @SKU;
 
-	if @Quantity < 50 print @SKU
+	if @Quantity < 50
+		set @Quantity = @Quantity + 100; -- Restock.
+	else
+		set @Quantity = @Quantity - 1; -- Decrement.
+
+	print @InventoryID;
 
 	-- Quantity is in both indexes.
 	update [dbo].[Inventory]
-	set Quantity += iif(@Quantity < 50, 100, -1) -- Restock or decrement.
+	set Quantity = @Quantity
 	where InventoryID = @InventoryID;
 
 	commit;
-
-	SELECT @Quantity = Quantity
-	FROM [dbo].[Inventory]
-	where SKU = @SKU
-
-	print @Quantity
 go
+
+select cast(SESSION_CONTEXT(N'Rows') as int)
+
+select count(*), SUM(iif(Quantity = 100, 0, 1)) from [dbo].[Inventory];
 
 EXEC [Async].[p_Execute] 
 	@CommandText = 'EXEC [dbo].[p_PerformTransactions];',
@@ -76,12 +79,8 @@ EXEC [Async].[p_Execute]
 
 exec [Async].[p_WaitUntilDone];
 
-select * from [Async].[ErrorLog];
+select count(*), SUM(iif(Quantity = 100, 0, 1)) from [dbo].[Inventory];
 
---/*
-	select * from [Async].[v_Sessions];
-
-	select * from [dbo].[Inventory];
---*/
+select top 10000 * from [Async].[ErrorLog];
 
 
