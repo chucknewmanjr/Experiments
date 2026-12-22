@@ -1,80 +1,87 @@
-use ConcurrencyExperiment;
+use Experiment;
 go
 
-drop table if exists [dbo].[User];
+drop table if exists [dbo].[Inventory];
 go
 
-create table [dbo].[User] (
-	UserID              int not null identity 
-		constraint PK_User primary key clustered
-	, UserCode          int not null
-		constraint UX_UserCode unique
-	, PermissionID smallint not null
-	, UpdateCount  smallint not null
+create table [dbo].[Inventory] (
+	InventoryID  int not null identity constraint PK_Inventory primary key clustered,
+	SKU varchar(20) not null, -- In UQ_SKU
+	Quantity int not null, -- In UQ_SKU
+	Price decimal(9,2) not null
 );
 go
 
-insert [dbo].[User] (UserCode, PermissionID, UpdateCount)
-select value, 1, 0
-from GENERATE_SERIES(1, 1000);
+-- Include quantity so that when it changes, both the clustered and this index get changed.
+create unique index UQ_SKU on [dbo].[Inventory] (SKU) include (Quantity);
+go
+
+-- Used for test row count and the random row number.
+EXEC sys.sp_set_session_context 'Rows', 100;
+go
+
+-- Insert test data.
+insert [dbo].[Inventory] (SKU, Price, Quantity)
+select SUBSTRING(cast(newid() as varchar(50)), 17, 13) as SKU
+	, abs(checksum(newid())) % 100000 / 100e0 as Price
+	, 100 as Quantity
+from GENERATE_SERIES(1, cast(SESSION_CONTEXT(N'Rows') as int));
 go
 
 create or alter proc [dbo].[p_PerformTransactions] as
+	/*
+		EXEC [dbo].[p_PerformTransactions];
+	*/
 	set nocount, xact_abort on;
 
-	declare @UserCode int = CHECKSUM(newid()) % 1000;
-	declare @NewPermissionID smallint = CHECKSUM(newid()) % 10;
-	declare @UserID int;
-	declare @ExistingPermissionID smallint;
+	-- Pick a row.
+	declare @SKU varchar(20) = (
+		select SKU 
+		from [dbo].[Inventory] 
+		where InventoryID = abs(CHECKSUM(newid())) % cast(SESSION_CONTEXT(N'Rows') as int) + 1
+	);
+	declare @InventoryID int;
+	declare @Quantity int;
+	declare @Price int;
 
-	SELECT @ExistingPermissionID = PermissionID
-		, @UserID = UserID
-	FROM [dbo].[User]
-	where UserCode = @UserCode;
+	begin tran;
 
-	update [dbo].[User]
-	set PermissionID = @NewPermissionID,
-		UpdateCount += 1
-	from [dbo].[User]
-	where UserID = @UserID
-		and PermissionID <> @NewPermissionID;
+	-- It takes a lookup step in the execution plan to get the Price.
+	SELECT @InventoryID = InventoryID
+		, @Quantity = Quantity
+		, @Price = Price
+	FROM [dbo].[Inventory]
+	where SKU = @SKU;
+
+	if @Quantity < 50 print @SKU
+
+	-- Quantity is in both indexes.
+	update [dbo].[Inventory]
+	set Quantity += iif(@Quantity < 50, 100, -1) -- Restock or decrement.
+	where InventoryID = @InventoryID;
+
+	commit;
+
+	SELECT @Quantity = Quantity
+	FROM [dbo].[Inventory]
+	where SKU = @SKU
+
+	print @Quantity
 go
 
--- EXEC [dbo].[p_PerformTransactions];
 EXEC [Async].[p_Execute] 
-	@CommandText = 'EXEC [dbo].[p_PerformTransactions];'
-	, @Seconds = 5
-	, @SessionCount = 100;
-
-WAITFOR DELAY '00:00:03.000'; -- Wait a sec.
-
-select * 
-from [Async].[v_Locks]
-where ResourceType not in ('DATABASE', 'OBJECT')
-order by TableName, IndexName, SessionID;
+	@CommandText = 'EXEC [dbo].[p_PerformTransactions];',
+	@Seconds = 5,
+	@SessionCount = 50;
 
 exec [Async].[p_WaitUntilDone];
 
-with e as (
-	select ErrorLine, 
-		case 
-			when ErrorNumber in (2627) then 'UI violation'
-			when ErrorMessage like '%deadlocked%' then 'Deadlock'
-			else 'Other'
-		end as ErrorType
-	from [Async].[ErrorLog]
-)
-select ErrorLine, ErrorType, COUNT(*) as ErrorCount
-from e
-group by ErrorLine, ErrorType;
+select * from [Async].[ErrorLog];
 
-select SUM(UpdateCount) as TotalUpdates -- select *
-from [dbo].[User];
+--/*
+	select * from [Async].[v_Sessions];
 
-/*
-	select * from [Async].[ErrorLog] order by SessionNumber;
-
-	select * from [Async].[v_Sessions] order by SessionNumber;
+	select * from [dbo].[Inventory];
 --*/
 
 
