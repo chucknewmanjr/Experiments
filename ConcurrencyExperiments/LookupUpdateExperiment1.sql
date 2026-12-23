@@ -54,8 +54,6 @@ create or alter proc [dbo].[p_PerformTransactions] @RowCount int as
 	else
 		set @Quantity = @Quantity - 1; -- Decrement.
 
-	print @InventoryID;
-
 	-- Quantity is in both indexes.
 	update [dbo].[Inventory]
 	set Quantity = @Quantity
@@ -71,10 +69,16 @@ declare @CommandText nvarchar(max) = (
 
 print @CommandText;
 
-EXEC [Async].[p_Execute] @CommandText = @CommandText, @Seconds = 5, @SessionCount = 50;
+EXEC [Async].[p_Execute] @CommandText = @CommandText, @Seconds = 5, @SessionCount = 5;
 
 exec [Async].[p_WaitUntilDone];
 
 select top 10000 * from [Async].[ErrorLog];
+
+--/*
+	EXEC [Async].[p_GetDeadlocks] 20;
+
+	select top 10000 * from [Async].[v_Sessions]
+--*/
 
 
