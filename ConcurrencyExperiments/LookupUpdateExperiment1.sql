@@ -16,21 +16,17 @@ go
 create unique index UQ_SKU on [dbo].[Inventory] (SKU) include (Quantity);
 go
 
--- Used for test row count and the random row number.
-EXEC sys.sp_set_session_context 'Rows', 100;
-go
-
 -- Insert test data.
 insert [dbo].[Inventory] (SKU, Price, Quantity)
 select SUBSTRING(cast(newid() as varchar(50)), 17, 13) as SKU
 	, abs(checksum(newid())) % 100000 / 100e0 as Price
 	, 100 as Quantity
-from GENERATE_SERIES(1, cast(SESSION_CONTEXT(N'Rows') as int));
+from GENERATE_SERIES(1, 100);
 go
 
-create or alter proc [dbo].[p_PerformTransactions] as
+create or alter proc [dbo].[p_PerformTransactions] @RowCount int as
 	/*
-		EXEC [dbo].[p_PerformTransactions];
+		EXEC [dbo].[p_PerformTransactions] 100;
 	*/
 	set nocount, xact_abort on;
 
@@ -38,7 +34,7 @@ create or alter proc [dbo].[p_PerformTransactions] as
 	declare @SKU varchar(20) = (
 		select SKU 
 		from [dbo].[Inventory] 
-		where InventoryID = abs(CHECKSUM(newid())) % cast(SESSION_CONTEXT(N'Rows') as int) + 1
+		where InventoryID = abs(CHECKSUM(newid())) % @RowCount + 1
 	);
 	declare @InventoryID int;
 	declare @Quantity int;
@@ -68,18 +64,16 @@ create or alter proc [dbo].[p_PerformTransactions] as
 	commit;
 go
 
-select cast(SESSION_CONTEXT(N'Rows') as int)
+declare @CommandText nvarchar(max) = (
+	select concat('EXEC [dbo].[p_PerformTransactions] ', count(*), ';')
+	from [dbo].[Inventory]
+);
 
-select count(*), SUM(iif(Quantity = 100, 0, 1)) from [dbo].[Inventory];
+print @CommandText;
 
-EXEC [Async].[p_Execute] 
-	@CommandText = 'EXEC [dbo].[p_PerformTransactions];',
-	@Seconds = 5,
-	@SessionCount = 50;
+EXEC [Async].[p_Execute] @CommandText = @CommandText, @Seconds = 5, @SessionCount = 50;
 
 exec [Async].[p_WaitUntilDone];
-
-select count(*), SUM(iif(Quantity = 100, 0, 1)) from [dbo].[Inventory];
 
 select top 10000 * from [Async].[ErrorLog];
 
