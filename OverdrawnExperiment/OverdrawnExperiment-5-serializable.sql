@@ -33,14 +33,14 @@ create or alter proc [dbo].[p_Withdraw] as
 
 	-- Do this calculation in a separate statement
 	-- so that accounts become overdrawn if locks aren't held.
-	-- If 2 sessions claim 60% at the same time, 
-	-- the account becomes overdrawn.
 	declare @Withdrawal decimal(19,2) = (
 		select Amount * 0.6
 		from [dbo].[Balance]
 		where AccountID = @AccountID
 	);
 
+	-- If locks are held, they get upgraded from S to X.
+	-- That could cause a deadlock.
 	update [dbo].[Balance]
 	set Amount -= @Withdrawal
 	where AccountID = @AccountID
@@ -68,6 +68,6 @@ EXEC [Async].[p_WaitUntilDone];
 select distinct SessionNumber, SessionID, ExecutionCount, ErrorNumber, ErrorLine, ErrorProcedure, ErrorMessage 
 from [Async].[ErrorLog];
 
---select * from [Async].[v_Sessions] order by SessionNumber;
+select * from [Async].[v_Sessions] order by SessionNumber;
 
 

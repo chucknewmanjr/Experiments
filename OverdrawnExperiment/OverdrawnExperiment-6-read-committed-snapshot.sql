@@ -18,15 +18,14 @@ insert into [dbo].[Balance] (Amount) values (1000000000);
 go 10 -- <== Do the insert this many times. That's the number of accounts.
 
 ALTER DATABASE Experiment SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-ALTER DATABASE Experiment SET READ_COMMITTED_SNAPSHOT ON;
+ALTER DATABASE Experiment SET READ_COMMITTED_SNAPSHOT ON; -- <=== IT'S ON!
 ALTER DATABASE Experiment SET MULTI_USER;
-
-SET TRANSACTION ISOLATION LEVEL READ COMMITTED; -- with SNAPSHOT
 go
 
 create or alter proc [dbo].[p_Withdraw] as
 	set nocount, xact_abort on;
 
+	-- Let's double check the transaction isolation level.
 	if [Async].[f_IsolationLevel]() <> 'Read Committed Snapshot' 
 		throw 50000, 'Wrong transaction isolation level.', 1;
 
@@ -41,14 +40,14 @@ create or alter proc [dbo].[p_Withdraw] as
 
 	-- Do this calculation in a separate statement
 	-- so that accounts become overdrawn if locks aren't held.
-	-- If 2 sessions claim 60% at the same time, 
-	-- the account becomes overdrawn.
 	declare @Withdrawal decimal(19,2) = (
 		select Amount * 0.6
 		from [dbo].[Balance]
 		where AccountID = @AccountID
 	);
 
+	-- If locks are held, they get upgraded from S to X.
+	-- That could cause a deadlock.
 	update [dbo].[Balance]
 	set Amount -= @Withdrawal
 	where AccountID = @AccountID
@@ -73,9 +72,9 @@ EXEC [Async].[p_Execute] 'EXEC [dbo].[p_Withdraw];', 1, 5;
 
 EXEC [Async].[p_WaitUntilDone];
 
-select distinct ErrorNumber, ErrorType, ErrorLine, ErrorProcedure, ErrorMessage 
+select distinct SessionNumber, SessionID, ExecutionCount, ErrorNumber, ErrorType, ErrorLine, ErrorProcedure, ErrorMessage 
 from [Async].[ErrorLog];
 
---select * from [Async].[v_Sessions] order by SessionNumber;
+select * from [Async].[v_Sessions] order by SessionNumber;
 
 
