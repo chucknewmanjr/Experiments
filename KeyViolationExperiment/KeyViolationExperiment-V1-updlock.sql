@@ -25,7 +25,7 @@ create or alter proc [dbo].[p_PerformTransactions] as
 
 	update [dbo].[Transaction]
 	set Occurred += 1
-	from [dbo].[Transaction] targt
+	from [dbo].[Transaction] targt with (updlock, holdlock)
 	join #Data src on src.TransactionCode = targt.TransactionCode;
 
 	insert [dbo].[Transaction] (TransactionCode, Occurred)
@@ -33,7 +33,7 @@ create or alter proc [dbo].[p_PerformTransactions] as
 	from #Data src
 	where not exists (
 			select *
-			from [dbo].[Transaction] targt
+			from [dbo].[Transaction] targt with (updlock, holdlock)
 			where targt.TransactionCode = src.TransactionCode
 		);
 
