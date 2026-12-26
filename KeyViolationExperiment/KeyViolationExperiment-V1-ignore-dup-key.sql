@@ -5,7 +5,7 @@ create table [dbo].[Transaction] (
 	TransactionID int not null identity 
 		constraint PK_Transactions primary key clustered
 	, TransactionCode int not null
-		constraint UX_TransactionCode unique
+		constraint UX_TransactionCode unique with (IGNORE_DUP_KEY = ON)
 	, Occurred int not null
 );
 go
@@ -23,19 +23,19 @@ create or alter proc [dbo].[p_PerformTransactions] as
 
 	begin tran;
 
-	update [dbo].[Transaction] with (updlock, holdlock)
-	set Occurred += 1
-	from [dbo].[Transaction] targt
-	join #Data src on src.TransactionCode = targt.TransactionCode;
-
 	insert [dbo].[Transaction] (TransactionCode, Occurred)
 	select src.TransactionCode, 1
 	from #Data src
 	where not exists (
 			select *
-			from [dbo].[Transaction] targt with (updlock, holdlock)
+			from [dbo].[Transaction] targt
 			where targt.TransactionCode = src.TransactionCode
 		);
+
+	update [dbo].[Transaction]
+	set Occurred += 1
+	from [dbo].[Transaction] targt
+	join #Data src on src.TransactionCode = targt.TransactionCode;
 
 	commit;
 go
