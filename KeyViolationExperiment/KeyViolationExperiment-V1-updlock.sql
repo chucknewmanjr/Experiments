@@ -47,6 +47,9 @@ EXEC [Async].[p_Execute]
 
 exec [Async].[p_WaitUntilDone];
 
+select *
+from [Async].[ErrorLog]
+
 select ErrorNumber, ErrorType, ErrorLine, ErrorProcedure, count(*) as ErrorCount
 from [Async].[ErrorLog]
 group by ErrorNumber, ErrorType, ErrorLine, ErrorProcedure;
@@ -54,8 +57,10 @@ group by ErrorNumber, ErrorType, ErrorLine, ErrorProcedure;
 select COUNT(*) as TotalInserts, SUM(Occurred - 1) as TotalUpdates -- select *
 from [dbo].[Transaction];
 
+select * from [Async].[v_Sessions] order by SessionNumber;
+
 /*
-	select * from [Async].[v_Sessions] order by SessionNumber;
+	EXEC [Async].[p_GetDeadlocks];
 
 	EXEC [Async].[p_DeleteJobs];
 --*/
