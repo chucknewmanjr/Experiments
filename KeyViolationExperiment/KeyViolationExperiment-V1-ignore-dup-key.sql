@@ -3,14 +3,17 @@ go
 
 create table [dbo].[Transaction] (
 	TransactionID int not null identity 
-		constraint PK_Transactions primary key clustered
+		constraint UX_Transaction_TransactionID unique
 	, TransactionCode int not null
-		constraint UX_TransactionCode unique with (IGNORE_DUP_KEY = ON)
+		constraint PK_Transactions primary key clustered with (IGNORE_DUP_KEY = ON)
 	, Occurred int not null
 );
 go
 
 create or alter proc [dbo].[p_PerformTransactions] as
+	/*
+		EXEC [dbo].[p_PerformTransactions];
+	*/
 	set nocount, xact_abort on;
 
 	create table #Data (
@@ -24,13 +27,13 @@ create or alter proc [dbo].[p_PerformTransactions] as
 	begin tran;
 
 	insert [dbo].[Transaction] (TransactionCode, Occurred)
-	select src.TransactionCode, 1
+	select src.TransactionCode, 0
 	from #Data src
-	where not exists (
-			select *
-			from [dbo].[Transaction] targt
-			where targt.TransactionCode = src.TransactionCode
-		);
+	--where not exists (
+	--		select *
+	--		from [dbo].[Transaction] targt
+	--		where targt.TransactionCode = src.TransactionCode
+	--	);
 
 	update [dbo].[Transaction]
 	set Occurred += 1
@@ -47,10 +50,12 @@ EXEC [Async].[p_Execute]
 
 exec [Async].[p_WaitUntilDone];
 
-select *
-from [Async].[ErrorLog]
-
-select ErrorNumber, ErrorType, ErrorLine, ErrorProcedure, count(*) as ErrorCount
+select ErrorNumber
+	, ErrorType
+	, ErrorLine
+	, ErrorProcedure
+	, count(*) as ErrorCount
+	, round(avg(ExecutionCount * 1e0), 1) 
 from [Async].[ErrorLog]
 group by ErrorNumber, ErrorType, ErrorLine, ErrorProcedure;
 
