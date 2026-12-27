@@ -17,9 +17,7 @@ go
 insert into [dbo].[Balance] (Amount) values (1000000000); 
 go 10 -- <== Do the insert this many times. That's the number of accounts.
 
-ALTER DATABASE Experiment SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-ALTER DATABASE Experiment SET READ_COMMITTED_SNAPSHOT ON; -- <=== IT'S ON!
-ALTER DATABASE Experiment SET MULTI_USER;
+ALTER DATABASE [Experiment] SET READ_COMMITTED_SNAPSHOT OFF WITH ROLLBACK IMMEDIATE; -- <=== IT'S ON!
 go
 
 create or alter proc [dbo].[p_Withdraw] as

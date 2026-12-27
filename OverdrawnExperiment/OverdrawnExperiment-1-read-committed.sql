@@ -18,9 +18,7 @@ insert into [dbo].[Balance] (Amount) values (1000000000);
 go 10 -- <== Do the insert this many times. That's the number of accounts.
 
 -- This test is without snapshot. That's set at the database level.
-ALTER DATABASE Experiment SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-ALTER DATABASE Experiment SET READ_COMMITTED_SNAPSHOT OFF; -- NO SNAPSHOT!
-ALTER DATABASE Experiment SET MULTI_USER;
+ALTER DATABASE [Experiment] SET READ_COMMITTED_SNAPSHOT OFF WITH ROLLBACK IMMEDIATE; -- NO SNAPSHOT!
 go
 
 create or alter proc [dbo].[p_Withdraw] as
