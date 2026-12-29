@@ -12,7 +12,7 @@ go
 -- USERS
 -- ============================================================================
 CREATE TABLE [dbo].[User] (
-	UserID tinyint NOT NULL PRIMARY KEY clustered,
+	UserID tinyint NOT NULL constraint PK_User PRIMARY KEY clustered,
 );
 GO
 
