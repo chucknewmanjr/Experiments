@@ -10,7 +10,7 @@ DROP TABLE IF EXISTS [dbo].[AppSetting];
 go
 
 -- ============================================================================
--- APP SETTINGS
+-- APP SETTING TABLE
 -- ============================================================================
 CREATE TABLE [dbo].[AppSetting] (
 	AppSettingName varchar(50) not null constraint PK_AppSetting PRIMARY KEY clustered, 
@@ -20,9 +20,10 @@ GO
 
 insert [dbo].[AppSetting] values
 	('EXPERIMENT_VERSION', 1), 
-	('NUMBER_OF_CLIENTS', 10), -- smallint. More clients means more sessions.
-	('RUN_SECONDS_LIMIT', 5), -- How long should the test run.
-	('REQUEST_ROW_COUNT', 1e3), -- 10e3 is 10K. Rows processed in each loop.
+	('NUMBER_OF_CLIENTS', 5), -- smallint. More clients means more sessions.
+	('STAGED_ROWS_PER_CLIENT', 200000), -- More takes longer to prep.
+	('RUN_SECONDS_LIMIT', 1), -- How long should the test run.
+	('REQUEST_ROW_COUNT', 1000), -- Rows processed in each loop.
 	('READ_COMMITTED_SNAPSHOT', 0),
 	('ALLOW_SNAPSHOT_ISOLATION', 0);
 go
@@ -51,7 +52,7 @@ else
 go
 
 -- ============================================================================
--- CLIENTS
+-- CLIENT TABLE
 -- ============================================================================
 CREATE TABLE [dbo].[Client] (
 	ClientID smallint NOT NULL constraint PK_Client PRIMARY KEY clustered,
@@ -80,7 +81,7 @@ select usr.ClientID
 	, convert(sysname, HASHBYTES('MD5', cast(val.[value] as sysname)), 2) as StagingValue
 	, 0 as IsProcessed
 from [dbo].[Client] usr
-cross join generate_series(1, 200000) val -- 200 thousand
+cross join generate_series(1, [dbo].[f_GetAppSetting]('STAGED_ROWS_PER_CLIENT')) val
 go
 	
 -- ============================================================================
@@ -95,11 +96,11 @@ create table [dbo].[Transaction] (
 go
 
 -- ============================================================================
--- PROCESS TRANSACTIONS PROC
+-- PROC
 -- ============================================================================
 create or alter proc [dbo].[p_ProcessTransactions] 
 	@ClientID smallint,
-	@RowCount    int
+	@RowCount      int
 AS;
 	/*
 		EXEC [dbo].[p_ProcessTransactions] @ClientID = 1;
@@ -148,7 +149,6 @@ select * from [Async].[v_Sessions];
 
 select ClientID, COUNT(*) as Occurs from [dbo].[Transaction] group by ClientID order by 1;
 
-		SELECT * 
-		FROM [Async].[f_IndexPhysicalStats](NULL) 
-		ORDER BY TableName, IndexType, IndexName;
+SELECT * FROM [Async].[f_IndexPhysicalStats](NULL) ORDER BY TableName, IndexType, IndexName;
+
 

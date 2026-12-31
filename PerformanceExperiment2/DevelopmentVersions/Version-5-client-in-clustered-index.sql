@@ -10,7 +10,7 @@ DROP TABLE IF EXISTS [dbo].[AppSetting];
 go
 
 -- ============================================================================
--- APP SETTINGS
+-- APP SETTING TABLE
 -- ============================================================================
 CREATE TABLE [dbo].[AppSetting] (
 	AppSettingName varchar(50) not null constraint PK_AppSetting PRIMARY KEY clustered, 
@@ -39,7 +39,7 @@ create or alter function [dbo].[f_GetAppSetting] (@AppSettingName sysname) retur
 end;
 go
 
--- This setting changes pages. So let's set it before filling tables.
+-- These settings change pages. So let's set them before filling tables.
 if [dbo].[f_GetAppSetting]('READ_COMMITTED_SNAPSHOT') = 1
 	ALTER DATABASE [Experiment] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;
 else
@@ -52,7 +52,7 @@ else
 go
 
 -- ============================================================================
--- CLIENTS
+-- CLIENT TABLE
 -- ============================================================================
 CREATE TABLE [dbo].[Client] (
 	ClientID smallint NOT NULL constraint PK_Client PRIMARY KEY clustered,
@@ -96,11 +96,11 @@ create table [dbo].[Transaction] (
 go
 
 -- ============================================================================
--- PROCESS TRANSACTIONS PROC
+-- PROC
 -- ============================================================================
 create or alter proc [dbo].[p_ProcessTransactions] 
 	@ClientID smallint,
-	@RowCount    int
+	@RowCount      int
 AS;
 	/*
 		EXEC [dbo].[p_ProcessTransactions] @ClientID = 1;

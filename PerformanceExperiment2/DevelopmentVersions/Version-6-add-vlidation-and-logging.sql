@@ -10,17 +10,22 @@ DROP TABLE IF EXISTS [dbo].[AppSetting];
 go
 
 -- ============================================================================
--- APP SETTINGS TABLE
+-- APP SETTING TABLE
 -- ============================================================================
-CREATE TABLE [dbo].[AppSetting] (AppSettingName sysname PRIMARY KEY, AppSettingValue int not null);
+CREATE TABLE [dbo].[AppSetting] (
+	AppSettingName varchar(50) not null constraint PK_AppSetting PRIMARY KEY clustered, 
+	AppSettingValue    int     not null
+);
 GO
 
 insert [dbo].[AppSetting] values
 	('EXPERIMENT_VERSION', 1), 
-	('NUMBER_OF_CLIENTS', 10), -- smallint. More clients means more sessions.
-	('RUN_SECONDS_LIMIT', 5), -- How long should the test run.
-	('REQUEST_ROW_COUNT', 1e3), -- 10e3 is 10K. Rows processed in each loop.
-	('READ_COMMITTED_SNAPSHOT', 0);
+	('NUMBER_OF_CLIENTS', 5), -- smallint. More clients means more sessions.
+	('STAGED_ROWS_PER_CLIENT', 200000), -- More takes longer to prep.
+	('RUN_SECONDS_LIMIT', 1), -- How long should the test run.
+	('REQUEST_ROW_COUNT', 1000), -- Rows processed in each loop.
+	('READ_COMMITTED_SNAPSHOT', 0),
+	('ALLOW_SNAPSHOT_ISOLATION', 0);
 go
 
 create or alter function [dbo].[f_GetAppSetting] (@AppSettingName sysname) returns int begin;
@@ -34,11 +39,17 @@ create or alter function [dbo].[f_GetAppSetting] (@AppSettingName sysname) retur
 end;
 go
 
--- This setting changes pages. So let's set it before filling tables.
+-- These settings change pages. So let's set them before filling tables.
 if [dbo].[f_GetAppSetting]('READ_COMMITTED_SNAPSHOT') = 1
 	ALTER DATABASE [Experiment] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;
 else
 	ALTER DATABASE [Experiment] SET READ_COMMITTED_SNAPSHOT OFF WITH ROLLBACK IMMEDIATE;
+
+if [dbo].[f_GetAppSetting]('ALLOW_SNAPSHOT_ISOLATION') = 1
+	ALTER DATABASE [Experiment] SET ALLOW_SNAPSHOT_ISOLATION ON;
+else
+	ALTER DATABASE [Experiment] SET ALLOW_SNAPSHOT_ISOLATION OFF;
+go
 
 -- ============================================================================
 -- CLIENT TABLE
@@ -67,10 +78,10 @@ go
 
 insert [dbo].[Staging] (ClientID, StagingValue, IsProcessed)
 select usr.ClientID
-	, val.[value] as StagingValue
+	, convert(sysname, HASHBYTES('MD5', cast(val.[value] as sysname)), 2) as StagingValue
 	, 0 as IsProcessed
 from [dbo].[Client] usr
-cross join generate_series(1, 200000) val -- 200 thousand
+cross join generate_series(1, [dbo].[f_GetAppSetting]('STAGED_ROWS_PER_CLIENT')) val
 go
 
 -- ============================================================================
@@ -147,7 +158,7 @@ go
 -- ============================================================================
 create or alter proc [dbo].[p_ProcessTransactions] 
 	@ClientID smallint,
-	@RowCount    int
+	@RowCount      int
 AS;
 	/*
 		EXEC [dbo].[p_ProcessTransactions] @ClientID = 1;
@@ -195,5 +206,7 @@ select * from [Async].[ErrorLog];
 select * from [Async].[v_Sessions];
 
 select ClientID, COUNT(*) as Occurs from [dbo].[Transaction] group by ClientID order by 1;
+
+SELECT * FROM [Async].[f_IndexPhysicalStats](NULL) ORDER BY TableName, IndexType, IndexName;
 
 

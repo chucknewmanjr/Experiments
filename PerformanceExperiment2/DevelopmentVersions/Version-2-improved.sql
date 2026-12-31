@@ -21,7 +21,7 @@ go
 
 insert [dbo].[Staging] (ClientID, StagingValue, IsProcessed)
 select usr.[value] as ClientID
-	, val.[value] as StagingValue
+	, convert(sysname, HASHBYTES('MD5', cast(val.[value] as sysname)), 2) as StagingValue
 	, 0 as IsProcessed
 from generate_series(1, 10) usr
 cross join generate_series(1, 200000) val -- 200 thousand
@@ -39,10 +39,11 @@ create table [dbo].[Transaction] (
 go
 
 -- ============================================================================
--- PROCESS TRANSACTIONS PROC
+-- PROC
 -- ============================================================================
 create or alter proc [dbo].[p_ProcessTransactions] 
-	@ClientID smallint
+	@ClientID smallint,
+	@RowCount      int
 AS;
 	/*
 		EXEC [dbo].[p_ProcessTransactions] @ClientID = 1;
@@ -52,7 +53,7 @@ AS;
 	begin tran;
 
 	-- This update must be in a transaction with the insert.
-	update top (1000) targt
+	update top (@RowCount) targt
 	set IsProcessed = 1
 	output inserted.StagingValue 
 	into #Transfer
@@ -67,6 +68,6 @@ AS;
 	commit;
 go
 
-exec [dbo].[p_ProcessTransactions] @ClientID = 1;
+exec [dbo].[p_ProcessTransactions] @ClientID = 1, @RowCount = 1000;
 
 
