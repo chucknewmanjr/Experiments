@@ -3,21 +3,9 @@ go
 
 print concat_ws(' - ', sysdatetime(), 'Begin');
 
-DROP TABLE IF EXISTS [dbo].[Transaction];
-DROP TABLE IF EXISTS [dbo].[Staging];
-DROP TABLE IF EXISTS [dbo].[Client];
-DROP TABLE IF EXISTS [dbo].[AppSetting];
-go
-
 -- ============================================================================
--- APP SETTING TABLE
+-- APP SETTINGS
 -- ============================================================================
-CREATE TABLE [dbo].[AppSetting] (
-	AppSettingName varchar(50) not null constraint PK_AppSetting PRIMARY KEY clustered, 
-	AppSettingValue    int     not null
-);
-GO
-
 insert [dbo].[AppSetting] values
 	('EXPERIMENT_VERSION', 1), 
 	('NUMBER_OF_CLIENTS', 5), -- smallint. More clients means more sessions.
@@ -26,17 +14,6 @@ insert [dbo].[AppSetting] values
 	('REQUEST_ROW_COUNT', 1000), -- Rows processed in each loop.
 	('READ_COMMITTED_SNAPSHOT', 0),
 	('ALLOW_SNAPSHOT_ISOLATION', 0);
-go
-
-create or alter function [dbo].[f_GetAppSetting] (@AppSettingName sysname) returns int begin;
-	-- Get those settings.
-	-- Avoid locks. Nobody writes to this table during experiments.
-	return (
-		select AppSettingValue 
-		from [dbo].[AppSetting] with (nolock) 
-		where AppSettingName = @AppSettingName
-	);
-end;
 go
 
 -- These settings change pages. So let's set them before filling tables.
@@ -49,6 +26,11 @@ if [dbo].[f_GetAppSetting]('ALLOW_SNAPSHOT_ISOLATION') = 1
 	ALTER DATABASE [Experiment] SET ALLOW_SNAPSHOT_ISOLATION ON;
 else
 	ALTER DATABASE [Experiment] SET ALLOW_SNAPSHOT_ISOLATION OFF;
+go
+
+DROP TABLE IF EXISTS [dbo].[Transaction];
+DROP TABLE IF EXISTS [dbo].[Staging];
+DROP TABLE IF EXISTS [dbo].[Client];
 go
 
 -- ============================================================================
@@ -99,6 +81,12 @@ go
 -- LOGGING
 -- ============================================================================
 
+
+
+-- ============================================================================
+-- LOGGING
+-- ============================================================================
+
 -- drop sequence [dbo].[RunID];
 if OBJECT_ID('[dbo].[RunID]') is null
 	create sequence [dbo].[RunID] as smallint start with 1;
@@ -107,9 +95,9 @@ go
 -- drop table [dbo].[ExecutionLog];
 if OBJECT_ID('[dbo].[ExecutionLog]') is null
 	create table [dbo].[ExecutionLog] (
-		ExecutionLogID int identity primary key,
+		ExecutionLogID int identity,
 		RunID smallint not null,
-		UserID tinyint not null,
+		ClientID smallint not null,
 		SPID smallint not null default @@SPID,
 		[Version] tinyint not null,
 		IsPartitioned BIT NOT NULL,
@@ -118,6 +106,7 @@ if OBJECT_ID('[dbo].[ExecutionLog]') is null
 		StartTime datetime2(7) not null,
 		EndTime datetime2(7) not null default sysdatetime(),
 		ErrorMessage varchar(500) null
+		constraint PK_ExecutionLog primary key clustered (ClientID, ExecutionLogID),
 	);
 go
 
